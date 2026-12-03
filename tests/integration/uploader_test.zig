@@ -15,17 +15,13 @@ test "upload simple string" {
     const file_content = "Hello from Zig!";
     const file_key = "hello.txt";
 
-    // Create bucket just to insure the upload will be successfull
     try client.createBucket(bucket_name, .{});
-    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
-
-    // Create uploader and upload string
     var uploader = client.uploader(.{});
+
     uploader.uploadString(bucket_name, file_key, file_content) catch |err| {
         std.debug.print("Failed to upload file: {any}\n", .{err});
         return err;
     };
-    defer _ = client.deleteObject(bucket_name, file_key, .{}) catch {};
 
     // Verify the upload by downloading the content
     const downloaded = client.getObject(bucket_name, file_key, .{}) catch |err| {
@@ -45,7 +41,6 @@ test "full client lifecycle" {
     // Create test bucket
     const bucket_name = "integration-test-bucket";
     try client.createBucket(bucket_name, .{});
-    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     // List buckets and verify our bucket exists
     const buckets = try client.listBuckets(.{});
@@ -164,7 +159,6 @@ test "ObjectUploader using multipart file upload" {
     // Create test bucket
     const bucket_name = "test-uploader";
     try client.createBucket(bucket_name, .{});
-    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     var uploader = client.uploader(.{});
 
@@ -186,7 +180,7 @@ test "ObjectUploader using multipart file upload" {
     const file_path = try directory.dir.realPathFileAlloc(io, filename, allocator);
     defer allocator.free(file_path);
 
-    try uploader.uploadFile("test-uploader", "multipart_file.txt", file_path);
+    try uploader.uploadFile("test-uploader", filename, file_path);
 
     const retrieved_file = try client.getObject(bucket_name, filename, .{});
     defer allocator.free(retrieved_file);
@@ -214,7 +208,6 @@ test "file upload and download" {
     // Setup test bucket
     const bucket_name = "file-upload-test-bucket";
     try client.createBucket(bucket_name, .{});
-    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     var uploader = client.uploader(.{});
 

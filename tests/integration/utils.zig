@@ -7,8 +7,8 @@ pub fn createS3ClientConfig() !s3.S3ClientConfig {
     const endpoint = env_map.get("S3_ENDPOINT") orelse "http://localhost:9000";
 
     return s3.S3ClientConfig{
-        .access_key_id = "rustfsadmin",
-        .secret_access_key = "rustfsadmin",
+        .access_key_id = "admin",
+        .secret_access_key = "admin123",
         .region = "us-west-1",
         .endpoint = endpoint,
     };

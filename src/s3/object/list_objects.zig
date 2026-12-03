@@ -66,7 +66,7 @@ pub fn listObjects(
     try query.appendSlice(self.allocator, "list-type=2"); // Use ListObjectsV2
 
     if (options.prefix) |prefix| {
-        const prefix_value = try encoding.encodeURI(self.allocator, prefix);
+        const prefix_value = try encoding.encodeQueryComponent(self.allocator, prefix);
         defer self.allocator.free(prefix_value);
 
         try query.appendSlice(self.allocator, "&prefix=");
@@ -77,7 +77,10 @@ pub fn listObjects(
         if (max_keys > 1000) return S3Error.InvalidResponse;
 
         var buf: [4]u8 = undefined;
-        const max_keys_string = try encoding.encodeURI(self.allocator, try std.fmt.bufPrint(&buf, "{d}", .{max_keys}));
+        const max_keys_string = try encoding.encodeQueryComponent(
+            self.allocator,
+            try std.fmt.bufPrint(&buf, "{d}", .{max_keys}),
+        );
         defer self.allocator.free(max_keys_string);
 
         try query.appendSlice(self.allocator, "&max-keys=");
@@ -85,7 +88,7 @@ pub fn listObjects(
     }
 
     if (options.start_after) |start_after| {
-        const start_after_value = try encoding.encodeURI(self.allocator, start_after);
+        const start_after_value = try encoding.encodeQueryComponent(self.allocator, start_after);
         defer self.allocator.free(start_after_value);
 
         try query.appendSlice(self.allocator, "&start-after=");
@@ -149,7 +152,7 @@ test "list objects error cases" {
 
     var test_client = try S3Client.init(allocator, io, .{
         .access_key_id = "admin",
-        .secret_access_key = "admin",
+        .secret_access_key = "admin123",
         .region = "us-east-1",
         .endpoint = "http://localhost:9000",
     });

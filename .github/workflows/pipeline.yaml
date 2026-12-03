@@ -19,21 +19,32 @@ jobs:
         uses: zizmorcore/zizmor-action@bd12b495c90993a4301c73398142281a61499af3
         with:
           online-audits: false
+    
+  check:
+    runs-on: ubuntu-slim 
+    steps:
+      - name: Format
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+        run: zig fmt --check .
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim 
     services:
       rustfs:
         image: rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
         env:
-          RUSTFS_ACCESS_KEY: rustfsadmin
-          RUSTFS_SECRET_KEY: rustfsadmin
           RUSTFS_CONSOLE_ENABLE: false 
         ports:
           - 9000:9000
-    name: Format and Test
+
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Unit Test 
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
@@ -41,11 +52,17 @@ jobs:
           S3_ENDPOINT: http://rustfs:9000 
         with:
           version: 0.17.1
-      - name: Format
-        run: zig fmt .
-      - name: Unit Test
-        run: zig build test
+        run: zig build unit-test --summary all
+
       - name: Integration Test
-        run: zig build integration-test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        env:
+          S3_ENDPOINT: http://rustfs:9000 
+        with:
+          version: 0.17.1
+        run: zig build integration-test --summary all
 
 

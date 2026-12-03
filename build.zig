@@ -87,8 +87,8 @@ pub fn build(b: *std.Build) void {
 
     // Create a main test step to run unit and integration tests
     const run_all_tests_step = b.step("test", "Run all tests");
-    run_all_tests_step.dependOn(&unit_test.step);
-    run_all_tests_step.dependOn(&integration_tests.step);
+    run_all_tests_step.dependOn(&run_unit_test.step);
+    run_all_tests_step.dependOn(&run_integration_tests.step);
 
     // Add formatting
     const fmt = b.addFmt(.{

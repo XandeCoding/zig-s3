@@ -66,7 +66,7 @@ test "delete bucket operations error handling" {
 
     var test_client = try S3Client.init(allocator, io, client_impl.S3Config{
         .access_key_id = "admin",
-        .secret_access_key = "admin",
+        .secret_access_key = "admin123",
         .region = "us-east-1",
         .endpoint = "http://localhost:9000",
     });

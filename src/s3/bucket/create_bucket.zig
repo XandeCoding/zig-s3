@@ -79,7 +79,7 @@ test "create bucket with empty strings" {
 
     const config = client_impl.S3Config{
         .access_key_id = "admin",
-        .secret_access_key = "admin",
+        .secret_access_key = "admin123",
         .region = "us-east-1",
         .endpoint = "http://localhost:9000",
     };
@@ -100,7 +100,7 @@ test "create bucket operation error cases" {
 
     const config = client_impl.S3Config{
         .access_key_id = "admin",
-        .secret_access_key = "admin",
+        .secret_access_key = "admin123",
         .region = "us-east-1",
         .endpoint = "http://localhost:9000",
     };
@@ -129,7 +129,7 @@ test "create bucket name validation" {
 
     const config = client_impl.S3Config{
         .access_key_id = "admin",
-        .secret_access_key = "admin",
+        .secret_access_key = "admin123",
         .region = "us-east-1",
         .endpoint = "http://localhost:9000",
     };
