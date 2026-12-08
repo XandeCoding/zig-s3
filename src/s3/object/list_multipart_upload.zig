@@ -37,12 +37,12 @@ pub fn listMultipartUpload(
     var buffer: [8096]u8 = undefined;
     var out: std.Io.Writer = .fixed(&buffer);
 
-    const req = try self.request(
-        .GET,
-        try Uri.parse(uri),
-        &out,
-        null,
-    );
+    const req = try self.request(.{
+        .method = .GET,
+        .uri = try Uri.parse(uri),
+        .response_body_writer = &out,
+    });
+    defer req.deinit(self.allocator);
 
     if (req.status != .ok) {
         return S3Error.InvalidResponse;

@@ -20,15 +20,16 @@ pub fn createMultipartUpload(
         .{ self.config.endpoint, bucket_name, key },
     );
     defer self.allocator.free(uri);
+    // TODO: MEDIR TAMANHO DO PAYLOAD
     var buffer: [4096]u8 = undefined;
     var out: std.Io.Writer = .fixed(&buffer);
 
-    const req = try self.request(
-        .POST,
-        try Uri.parse(uri),
-        &out,
-        null,
-    );
+    const req = try self.request(.{
+        .method = .POST,
+        .uri = try Uri.parse(uri),
+        .response_body_writer = &out,
+    });
+    defer req.deinit(self.allocator);
 
     if (req.status != .ok) {
         return S3Error.InvalidResponse;

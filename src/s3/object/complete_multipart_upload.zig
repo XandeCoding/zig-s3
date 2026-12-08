@@ -26,6 +26,7 @@ pub fn completeMultipartUpload(
     var out: std.Io.Writer.Allocating = try .initCapacity(self.allocator, 8096);
     defer out.deinit();
 
+    // TODO: IMPROVE THE LEGIBILITY
     var part_number: u8 = 1;
     try out.writer.writeAll("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
     try out.writer.writeAll("<CompleteMultipartUpload xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">");
@@ -46,12 +47,13 @@ pub fn completeMultipartUpload(
     var buff: [4096]u8 = undefined;
     var body_writer: std.Io.Writer = .fixed(&buff);
 
-    const req = try self.request(
-        .POST,
-        try Uri.parse(uri),
-        &body_writer,
-        data,
-    );
+    const req = try self.request(.{
+        .method = .POST,
+        .uri = try Uri.parse(uri),
+        .response_body_writer = &body_writer,
+        .payload = data,
+    });
+    defer req.deinit(self.allocator);
 
     const response = body_writer.buffered();
 

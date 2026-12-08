@@ -29,14 +29,24 @@ pub const S3Config = struct {
     endpoint: []const u8,
 };
 
+// TODO: add static alocation to content type [127]u8 e_tag[32]
 pub const HeadersResponse = struct {
     content_type: ?[]const u8 = null,
     e_tag: ?[]const u8 = null,
+
+    pub fn deinit(self: HeadersResponse, allocator: std.mem.Allocator) void {
+        if (self.content_type != null) allocator.free(self.content_type.?);
+        if (self.e_tag != null) allocator.free(self.e_tag.?);
+    }
 };
 
 pub const Response = struct {
     status: http.Status,
     headers: HeadersResponse,
+
+    pub fn deinit(self: Response, allocator: std.mem.Allocator) void {
+        self.headers.deinit(allocator);
+    }
 };
 
 pub const RequestOptions = struct {
@@ -229,34 +239,11 @@ pub const S3Client = struct {
     ///   - body: Optional request body data
     ///
     /// Returns: An HTTP request that must be deinit'd by the caller
-    pub fn request(
-        self: *S3Client,
+    pub fn request(self: *S3Client, params: struct {
         method: http.Method,
         uri: Uri,
-        writer: ?*std.Io.Writer,
-        payload: ?[]const u8,
-    ) !HttpClient.FetchResult {
-        const options = try RequestOptions.init(
-            self.allocator,
-            self.http_client.io,
-            self.config,
-            method,
-            uri,
-            writer,
-            payload,
-        );
-        defer options.deinit(self.allocator);
-
-        return try self.http_client.fetch(options.params);
-    }
-
-    // TODO: REFACT TO USE STREAMING IN MEMORY - CREATE HASH AND UPLOAD WITH STREAM TO NOT IMPACT MEMORY
-    // TODO: VALIDAR O TIPO DE MÉTODO
-    pub fn requestWriter(self: *S3Client, params: struct {
-        method: http.Method,
-        uri: Uri,
-        response_body_writer: ?*std.Io.Writer,
-        payload: ?[]const u8,
+        response_body_writer: ?*std.Io.Writer = null,
+        payload: ?[]const u8 = null,
     }) !Response {
         const options = try RequestOptions.init(
             self.allocator,
@@ -293,6 +280,7 @@ pub const S3Client = struct {
         var header_iterator = response.head.iterateHeaders();
         var header_data = header_iterator.next();
         var header_response: HeadersResponse = .{};
+        const status = response.head.status;
 
         while (header_data) |header| {
             if (std.ascii.eqlIgnoreCase(header.name, "content-type")) {
@@ -302,16 +290,21 @@ pub const S3Client = struct {
             }
             header_data = header_iterator.next();
         }
+        if (
+            response.head.status == .no_content 
+            or response.head.status == .not_modified
+        ) {
+            return .{ .status = status, .headers = header_response };
+        }
 
-        // TODO: CHECAR BUFFER
-        var transfer_buffer: [64]u8 = undefined;
+        var transfer_buffer: [4096]u8 = undefined;
         const reader = response.reader(&transfer_buffer);
 
         if (params.response_body_writer != null) {
             _ = try reader.streamRemaining(params.response_body_writer.?);
         }
 
-        return .{ .status = response.head.status, .headers = header_response };
+        return .{ .status = status, .headers = header_response };
     }
 };
 
@@ -330,7 +323,8 @@ test "S3Client request signing" {
     defer client.deinit();
 
     const uri = try Uri.parse("https://examplebucket.s3.amazonaws.com/test.txt");
-    const req = try client.request(.GET, uri, null, null);
+    const req = try client.request(.{ .method = .GET, .uri = uri });
+    defer req.deinit(allocator);
 
     try std.testing.expectEqual(req.status, .forbidden);
 }
@@ -387,7 +381,10 @@ test "S3Client request with body" {
 
     const uri = try Uri.parse("https://example.s3.amazonaws.com/test.txt");
     const body = "Hello, S3!";
-    const req = try client.request(.PUT, uri, null, body);
+    const req = try client.request(.{
+        .method = .PUT, .uri = uri, .payload = body,
+    });
+    defer req.deinit(allocator);
     try std.testing.expectEqual(req.status, .forbidden);
 }
 
@@ -411,17 +408,17 @@ test "S3Client request writer stream" {
     const uri = try Uri.parse("https://example.s3.amazonaws.com/test.txt");
     const body = "Hello, S3!";
 
-    const req = try client.requestWriter(.{
+    const req = try client.request(.{
         .method = .PUT,
         .uri = uri,
         .payload = body,
         .response_body_writer = &out,
     });
+    defer req.deinit(allocator);
+
     try std.testing.expectEqual(req.status, .forbidden);
     try std.testing.expectEqualStrings(req.headers.content_type.?, "application/xml");
     try std.testing.expect(req.headers.e_tag == null);
-
-    defer allocator.free(req.headers.content_type.?);
 }
 
 test "S3Client error handling" {
@@ -439,7 +436,8 @@ test "S3Client error handling" {
     defer client.deinit();
 
     const uri = try Uri.parse("https://example.s3.amazonaws.com/test.txt");
-    const req = try client.request(.GET, uri, null, null);
+    const req = try client.request(.{ .method = .GET, .uri = uri });
+    defer req.deinit(allocator);
 
     const invalid_cred_error_union: anyerror!void = S3Error.InvalidCredentials;
     const bucket_not_found_error_union: anyerror!void = S3Error.BucketNotFound;

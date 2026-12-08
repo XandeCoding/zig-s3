@@ -41,7 +41,8 @@ pub fn deleteObject(
     );
     defer self.allocator.free(uri_str);
 
-    const req = try self.request(.DELETE, try Uri.parse(uri_str), null, null);
+    const req = try self.request(.{ .method = .DELETE, .uri = try Uri.parse(uri_str) });
+    defer req.deinit(self.allocator);
 
     if (req.status != .no_content) {
         return S3Error.InvalidResponse;

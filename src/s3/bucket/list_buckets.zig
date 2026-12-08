@@ -22,6 +22,11 @@ pub const BucketInfo = struct {
     name: []const u8,
     /// Creation date of the bucket as ISO-8601 string
     creation_date: []const u8,
+
+    fn deinit(self: BucketInfo, allocator: std.mem.Allocator) void {
+        allocator.free(self.name);
+        allocator.free(self.creation_date);
+    }
 };
 
 /// List all buckets in the account.
@@ -48,12 +53,13 @@ pub fn listBuckets(self: *S3Client, options: ListBucketsOptions) ![]BucketInfo {
     var alloc_writer = try Writer.Allocating.initCapacity(self.allocator, 4096);
     defer alloc_writer.deinit();
 
-    const response = try self.request(
-        .GET,
-        try Uri.parse(self.config.endpoint),
-        &alloc_writer.writer,
-        null,
-    );
+    const response = try self.request(.{
+        .method = .GET,
+        .uri = try Uri.parse(self.config.endpoint),
+        .response_body_writer = &alloc_writer.writer,
+    });
+    defer response.deinit(self.allocator);
+
     switch (response.status) {
         .ok => {},
         .unauthorized, .forbidden => {
@@ -73,8 +79,7 @@ pub fn listBuckets(self: *S3Client, options: ListBucketsOptions) ![]BucketInfo {
     var buckets = std.ArrayList(BucketInfo).empty;
     errdefer {
         for (buckets.items) |bucket| {
-            self.allocator.free(bucket.name);
-            self.allocator.free(bucket.creation_date);
+            bucket.deinit(self.allocator);
         }
         buckets.deinit(self.allocator);
     }

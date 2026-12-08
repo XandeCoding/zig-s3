@@ -48,12 +48,12 @@ pub fn putObject(
     );
     defer self.allocator.free(uri_str);
 
-    const req = try self.request(
-        .PUT,
-        try Uri.parse(uri_str),
-        null,
-        data,
-    );
+    const req = try self.request(.{
+        .method = .PUT,
+        .uri = try Uri.parse(uri_str),
+        .payload = data,
+    });
+    defer req.deinit(self.allocator);
 
     if (req.status == .bad_request) {
         return S3Error.InvalidObjectKey;

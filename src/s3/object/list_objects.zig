@@ -95,13 +95,22 @@ pub fn listObjects(
         try query.appendSlice(self.allocator, start_after_value);
     }
 
-    const uri_str = try fmt.allocPrint(self.allocator, "{s}/{s}?{s}", .{ self.config.endpoint, bucket_name, query.items });
+    const uri_str = try fmt.allocPrint(
+        self.allocator,
+        "{s}/{s}?{s}",
+        .{ self.config.endpoint, bucket_name, query.items },
+    );
     defer self.allocator.free(uri_str);
 
     var alloc_writer = try Writer.Allocating.initCapacity(self.allocator, 4096);
     defer alloc_writer.deinit();
 
-    const response = try self.request(.GET, try Uri.parse(uri_str), &alloc_writer.writer, null);
+    const response = try self.request(.{
+        .method = .GET,
+        .uri = try Uri.parse(uri_str),
+        .response_body_writer = &alloc_writer.writer,
+    });
+    defer response.deinit(self.allocator);
 
     if (response.status == .not_found) {
         return S3Error.BucketNotFound;

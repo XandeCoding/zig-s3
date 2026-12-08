@@ -41,7 +41,8 @@ pub fn deleteBucket(
     );
     defer self.allocator.free(uri_str);
 
-    const response = try self.request(.DELETE, try Uri.parse(uri_str), null, null);
+    const response = try self.request(.{ .method = .DELETE, .uri = try Uri.parse(uri_str) });
+    defer response.deinit(self.allocator);
 
     switch (response.status) {
         .no_content => {},
