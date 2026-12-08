@@ -290,10 +290,14 @@ pub const S3Client = struct {
             }
             header_data = header_iterator.next();
         }
+
         if (
             response.head.status == .no_content 
             or response.head.status == .not_modified
+            or response.head.content_length == null
+            or response.head.content_length == 0
         ) {
+            req.reader.state = .ready;
             return .{ .status = status, .headers = header_response };
         }
 
@@ -302,6 +306,8 @@ pub const S3Client = struct {
 
         if (params.response_body_writer != null) {
             _ = try reader.streamRemaining(params.response_body_writer.?);
+        } else {
+            _ = try reader.discardRemaining();
         }
 
         return .{ .status = status, .headers = header_response };
