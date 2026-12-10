@@ -32,6 +32,7 @@ jobs:
 
   test:
     runs-on: ubuntu-slim
+    name: Test
     services:
       rustfs:
         image: rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
@@ -40,24 +41,15 @@ jobs:
         ports:
           - 9000:9000
     steps:
-      - name: Unit Test
+      - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+      - name: Tests Summary
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
         env:
           S3_ENDPOINT: http://rustfs:9000
         with:
           version: 0.17.1
-        run: zig build unit-test --summary all
-      - name: Integration Test
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
-        env:
-          S3_ENDPOINT: http://rustfs:9000
-        with:
-          version: 0.17.1
-      run: zig build integration-test --summary all
+      - run: zig build test --summary all
 
