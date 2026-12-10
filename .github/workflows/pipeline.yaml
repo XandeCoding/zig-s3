@@ -20,15 +20,15 @@ jobs:
           online-audits: false
   check:
     runs-on: ubuntu-slim
+    name: Format
     steps:
-      - name: Format
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
         with:
           version: 0.17.1
-      run: zig fmt --check .
+      - run: zig fmt --check .
 
   test:
     runs-on: ubuntu-slim
