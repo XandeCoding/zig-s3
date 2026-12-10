@@ -31,8 +31,9 @@ jobs:
       - run: zig fmt --check .
 
   test:
-    runs-on: ubuntu-slim
     name: Test
+    runs-on: ubuntu-slim
+    container: ubuntu:26.04
     services:
       rustfs:
         image: rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
