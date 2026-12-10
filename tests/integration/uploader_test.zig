@@ -208,28 +208,47 @@ test "file upload and download" {
     // Setup test bucket
     const bucket_name = "file-upload-test-bucket";
     try client.createBucket(bucket_name, .{});
+    
+    // Create temp file
+    var directory = std.testing.tmpDir(.{});
+    defer directory.cleanup();
+
+    // Create sample txt
+    const sample_txt_name = "sample.txt";
+    const txt_string: [1024]u8 = @splat('A');
+    const txt_file = try directory.dir.createFile(io, sample_txt_name, .{ .read = true, });
+    try txt_file.writePositionalAll(io, &txt_string, 0);
+    defer txt_file.close(io);
+
+    // Create sample JSON
+    const sample_json_name = "config.json";
+    const json_text = "{\"test\":\"jsonfile\",\"expected\":\"true\"}";
+    const json_file = try directory.dir.createFile(io, sample_json_name, .{ .read = true, });
+    try json_file.writePositionalAll(io, json_text, 0);
+    defer json_file.close(io);
 
     var uploader = client.uploader(.{});
+    var path_buffer: [100]u8 = undefined;
 
     // Test text file upload
     {
-        const s3_key = "text/sample.txt";
+        const path_length = try txt_file.realPath(io, &path_buffer);
         try uploader.uploadFile(
             bucket_name,
-            s3_key,
-            "tests/integration/assets/sample.txt",
+            sample_txt_name,
+            path_buffer[0 .. path_length],
         );
 
         // Verify uploaded content
-        const downloaded = try client.getObject(bucket_name, s3_key, .{});
+        const downloaded = try client.getObject(bucket_name, sample_txt_name, .{});
         defer allocator.free(downloaded);
 
         // Read original file for comparison
-        const dir = std.Io.Dir.cwd();
-        const original_file = try dir.openFile(io, "tests/integration/assets/sample.txt", .{});
+        //
+        const original_file = try directory.dir.openFile(io, sample_txt_name, .{});
         defer original_file.close(io);
 
-        var content_buffer: [124]u8 = undefined;
+        var content_buffer: [1024]u8 = undefined;
         _ = try original_file.readPositionalAll(io, &content_buffer, 0);
 
         try testing.expectEqualStrings(&content_buffer, downloaded);
@@ -237,28 +256,26 @@ test "file upload and download" {
 
     // Test JSON file upload
     {
-        const s3_key = "json/config.json";
+        const path_length = try json_file.realPath(io, &path_buffer);
         try uploader.uploadFile(
             bucket_name,
-            s3_key,
-            "tests/integration/assets/config.json",
+            sample_json_name,
+            path_buffer[0 .. path_length],
         );
 
         // Verify uploaded content
-        const downloaded = try client.getObject(bucket_name, s3_key, .{});
+        const downloaded = try client.getObject(bucket_name, sample_json_name, .{});
         defer allocator.free(downloaded);
 
         // Read original file for comparison
-        const dir = std.Io.Dir.cwd();
-        const original_file = try dir.openFile(io, "tests/integration/assets/config.json", .{});
-        defer original_file.close(io);
+        var content_buffer: [46]u8 = undefined;
+        const json_length = try json_file.readPositionalAll(io, &content_buffer, 0);
 
-        var content_buffer: [279]u8 = undefined;
-        _ = try original_file.readPositionalAll(io, &content_buffer, @as(usize, 0));
-
-        try testing.expectEqualStrings(&content_buffer, downloaded);
+        try testing.expectEqualStrings(content_buffer[0 .. json_length], downloaded);
 
         // Verify JSON parsing still works
+        // TODO: THIS TEST IT'S IN THE RIGT LOCATION?
+        // maybe transfer this function to a unit test in uploader_client
         const parsed = try std.json.parseFromSlice(
             std.json.Value,
             allocator,
@@ -267,8 +284,8 @@ test "file upload and download" {
         );
         defer parsed.deinit();
 
-        try testing.expect(parsed.value.object.get("name").?.string.len > 0);
-        try testing.expect(parsed.value.object.get("version").?.string.len > 0);
+        try testing.expectEqualStrings(parsed.value.object.get("test").?.string, "jsonfile");
+        try testing.expectEqualStrings(parsed.value.object.get("expected").?.string, "true");
     }
 
     // Test file metadata and listing
@@ -289,16 +306,16 @@ test "file upload and download" {
         var found_text = false;
         var found_json = false;
         for (objects) |object| {
-            if (std.mem.startsWith(u8, object.key, "text/")) found_text = true;
-            if (std.mem.startsWith(u8, object.key, "json/")) found_json = true;
+            if (std.mem.endsWith(u8, object.key, "txt")) found_text = true;
+            if (std.mem.endsWith(u8, object.key, "json")) found_json = true;
         }
         try testing.expect(found_text);
         try testing.expect(found_json);
     }
 
     // Cleanup: Delete the uploaded files
-    try client.deleteObject(bucket_name, "text/sample.txt", .{});
-    try client.deleteObject(bucket_name, "json/config.json", .{});
+    try client.deleteObject(bucket_name, sample_txt_name, .{});
+    try client.deleteObject(bucket_name, sample_json_name, .{});
 
     // Verify deletion
     const remaining = try client.listObjects(bucket_name, .{});
