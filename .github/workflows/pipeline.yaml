@@ -49,7 +49,7 @@ jobs:
       - name: Tests Summary
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
         env:
-          S3_ENDPOINT: http://$[{{ job.services.rustfs.ports['9000'] }]
+          S3_ENDPOINT: http://$[{{ job.test.services.rustfs.ports['9000'] }]
         with:
           version: 0.17.1
       - run: zig build test --summary all
