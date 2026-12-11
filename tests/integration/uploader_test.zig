@@ -208,7 +208,7 @@ test "file upload and download" {
     // Setup test bucket
     const bucket_name = "file-upload-test-bucket";
     try client.createBucket(bucket_name, .{});
-    
+
     // Create temp file
     var directory = std.testing.tmpDir(.{});
     defer directory.cleanup();
@@ -216,14 +216,18 @@ test "file upload and download" {
     // Create sample txt
     const sample_txt_name = "sample.txt";
     const txt_string: [1024]u8 = @splat('A');
-    const txt_file = try directory.dir.createFile(io, sample_txt_name, .{ .read = true, });
+    const txt_file = try directory.dir.createFile(io, sample_txt_name, .{
+        .read = true,
+    });
     try txt_file.writePositionalAll(io, &txt_string, 0);
     defer txt_file.close(io);
 
     // Create sample JSON
     const sample_json_name = "config.json";
     const json_text = "{\"test\":\"jsonfile\",\"expected\":\"true\"}";
-    const json_file = try directory.dir.createFile(io, sample_json_name, .{ .read = true, });
+    const json_file = try directory.dir.createFile(io, sample_json_name, .{
+        .read = true,
+    });
     try json_file.writePositionalAll(io, json_text, 0);
     defer json_file.close(io);
 
@@ -236,7 +240,7 @@ test "file upload and download" {
         try uploader.uploadFile(
             bucket_name,
             sample_txt_name,
-            path_buffer[0 .. path_length],
+            path_buffer[0..path_length],
         );
 
         // Verify uploaded content
@@ -260,7 +264,7 @@ test "file upload and download" {
         try uploader.uploadFile(
             bucket_name,
             sample_json_name,
-            path_buffer[0 .. path_length],
+            path_buffer[0..path_length],
         );
 
         // Verify uploaded content
@@ -271,7 +275,7 @@ test "file upload and download" {
         var content_buffer: [46]u8 = undefined;
         const json_length = try json_file.readPositionalAll(io, &content_buffer, 0);
 
-        try testing.expectEqualStrings(content_buffer[0 .. json_length], downloaded);
+        try testing.expectEqualStrings(content_buffer[0..json_length], downloaded);
 
         // Verify JSON parsing still works
         // TODO: THIS TEST IT'S IN THE RIGT LOCATION?

@@ -291,12 +291,7 @@ pub const S3Client = struct {
             header_data = header_iterator.next();
         }
 
-        if (
-            response.head.status == .no_content 
-            or response.head.status == .not_modified
-            or response.head.content_length == null
-            or response.head.content_length == 0
-        ) {
+        if (response.head.status == .no_content or response.head.status == .not_modified or response.head.content_length == null or response.head.content_length == 0) {
             req.reader.state = .ready;
             return .{ .status = status, .headers = header_response };
         }
@@ -388,7 +383,9 @@ test "S3Client request with body" {
     const uri = try Uri.parse("https://example.s3.amazonaws.com/test.txt");
     const body = "Hello, S3!";
     const req = try client.request(.{
-        .method = .PUT, .uri = uri, .payload = body,
+        .method = .PUT,
+        .uri = uri,
+        .payload = body,
     });
     defer req.deinit(allocator);
     try std.testing.expectEqual(req.status, .forbidden);
