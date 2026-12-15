@@ -32,12 +32,12 @@ jobs:
 
   test:
     name: Test
-    runs-on: ubuntu-slim
-    container: ubuntu:26.04
-
+    runs-on: ubuntu-latest
     services:
       rustfs:
         image: rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+        ports:
+          - 9000:9000
         env:
           RUSTFS_CONSOLE_ENABLE: false
           RUSTFS_ACCESS_KEY: admin
@@ -51,7 +51,7 @@ jobs:
       - name: Tests Summary
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
         env:
-          S3_ENDPOINT: rustfs:9000
+          S3_ENDPOINT: localhost:9000
         with:
           version: 0.17.1
       - run: zig build test --summary all
