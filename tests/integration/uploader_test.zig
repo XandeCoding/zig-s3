@@ -16,12 +16,15 @@ test "upload simple string" {
     const file_key = "hello.txt";
 
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
+
     var uploader = client.uploader(.{});
 
     uploader.uploadString(bucket_name, file_key, file_content) catch |err| {
         std.debug.print("Failed to upload file: {any}\n", .{err});
         return err;
     };
+    defer _ = client.deleteObject(bucket_name, file_key, .{}) catch {};
 
     // Verify the upload by downloading the content
     const downloaded = client.getObject(bucket_name, file_key, .{}) catch |err| {
@@ -41,13 +44,13 @@ test "full client lifecycle" {
     // Create test bucket
     const bucket_name = "integration-test-bucket";
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     // List buckets and verify our bucket exists
     const buckets = try client.listBuckets(.{});
     defer {
         for (buckets) |bucket| {
-            allocator.free(bucket.name);
-            allocator.free(bucket.creation_date);
+            bucket.deinit(allocator);
         }
         allocator.free(buckets);
     }
@@ -159,6 +162,7 @@ test "ObjectUploader using multipart file upload" {
     // Create test bucket
     const bucket_name = "test-uploader";
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     var uploader = client.uploader(.{});
 
@@ -180,7 +184,8 @@ test "ObjectUploader using multipart file upload" {
     const file_path = try directory.dir.realPathFileAlloc(io, filename, allocator);
     defer allocator.free(file_path);
 
-    try uploader.uploadFile("test-uploader", filename, file_path);
+    try uploader.uploadFile(bucket_name, filename, file_path);
+    defer _ = client.deleteObject(bucket_name, filename, .{}) catch {};
 
     const retrieved_file = try client.getObject(bucket_name, filename, .{});
     defer allocator.free(retrieved_file);
@@ -208,6 +213,7 @@ test "file upload and download" {
     // Setup test bucket
     const bucket_name = "file-upload-test-bucket";
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     // Create temp file
     var directory = std.testing.tmpDir(.{});

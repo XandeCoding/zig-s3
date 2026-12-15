@@ -58,6 +58,7 @@ test "create simple bucket" {
     const bucket_name = "integration-test-bucket-123";
 
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     // Verify the bucket exists by listing buckets
     const buckets = try client.listBuckets(.{});
@@ -88,6 +89,7 @@ test "bucket operations with custom endpoint" {
     // Test bucket operations with custom endpoint
     const bucket_name = "test-bucket-local";
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 }
 
 test "create buckets with special characters" {
@@ -106,13 +108,17 @@ test "create buckets with special characters" {
     for (test_cases) |name| {
         try client.createBucket(name, .{});
     }
+    defer {
+        for (test_cases) |name| {
+            defer _ = client.deleteBucket(name, .{}) catch {};
+        }
+    }
 
     // Verify bucket exists
     const buckets = try client.listBuckets(.{});
     defer {
         for (buckets) |bucket| {
-            allocator.free(bucket.name);
-            allocator.free(bucket.creation_date);
+            bucket.deinit(allocator);
         }
         allocator.free(buckets);
     }
@@ -138,6 +144,7 @@ test "list objects basic" {
     // Create test bucket and objects
     const bucket_name = "test-list-objects";
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     const test_objects = [_]struct { key: []const u8, content: []const u8 }{
         .{ .key = "test1.txt", .content = "Hello 1" },
@@ -148,14 +155,17 @@ test "list objects basic" {
     for (test_objects) |object| {
         try client.putObject(bucket_name, object.key, object.content, .{});
     }
+    defer {
+        for (test_objects) |object| {
+            _ = client.deleteObject(bucket_name, object.key, .{}) catch {};
+        }
+    }
 
     // List all objects
     const objects = try client.listObjects(bucket_name, .{});
     defer {
         for (objects) |object| {
-            allocator.free(object.key);
-            allocator.free(object.last_modified);
-            allocator.free(object.etag);
+            object.deinit(allocator);
         }
         allocator.free(objects);
     }
@@ -184,6 +194,7 @@ test "list objects empty bucket" {
     // List objects in empty bucket
     const bucket_name = "test-empty-bucket";
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     const objects = try client.listObjects(bucket_name, .{});
     defer allocator.free(objects);
@@ -198,6 +209,7 @@ test "list objects with multiple prefixes" {
 
     const bucket_name = "test-prefix-bucket";
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     const test_objects = [_]struct { key: []const u8, content: []const u8 }{
         .{ .key = "folder1/a.txt", .content = "Hello 1" },
@@ -210,6 +222,11 @@ test "list objects with multiple prefixes" {
 
     for (test_objects) |object| {
         try client.putObject(bucket_name, object.key, object.content, .{});
+    }
+    defer {
+        for (test_objects) |object| {
+            _ = client.deleteObject(bucket_name, object.key, .{}) catch {};
+        }
     }
 
     // Test different prefix scenarios
@@ -254,6 +271,7 @@ test "list objects pagination with various sizes" {
 
     const bucket_name = "test-pagination-bucket";
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     // Create 25 test objects
     const total_objects = 25;
@@ -265,6 +283,7 @@ test "list objects pagination with various sizes" {
     }
     defer {
         for (object_names) |name| {
+            _ = client.deleteObject(bucket_name, name, .{}) catch {};
             allocator.free(name);
         }
     }
@@ -332,6 +351,7 @@ test "list objects with special characters in prefix" {
 
     const bucket_name = "test-special-chars";
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     // Objects with special characters in paths
     const test_objects = [_]struct { key: []const u8, content: []const u8 }{
@@ -340,12 +360,16 @@ test "list objects with special characters in prefix" {
         .{ .key = "special.chars/test3.txt", .content = "3" },
         .{ .key = "special*chars/test4.txt", .content = "4" },
         .{ .key = "special_chars/test5.txt", .content = "5" },
-        // TODO: MUST ENCODE ' OR DECODE AFTER READ
-        //.{ .key = "special'chars/test7.txt", .content = "7" },
     };
 
     for (test_objects) |object| {
         try client.putObject(bucket_name, object.key, object.content, .{});
+    }
+
+    defer {
+        for (test_objects) |object| {
+            _ = client.deleteObject(bucket_name, object.key, .{}) catch {};
+        }
     }
 
     // Test listing with various special character prefixes
@@ -354,9 +378,7 @@ test "list objects with special characters in prefix" {
         const objects = try client.listObjects(bucket_name, .{ .prefix = prefix });
         defer {
             for (objects) |object| {
-                allocator.free(object.key);
-                allocator.free(object.last_modified);
-                allocator.free(object.etag);
+                object.deinit(allocator);
             }
             allocator.free(objects);
         }
@@ -373,6 +395,7 @@ test "pagination and prefixes" {
 
     const bucket_name = "pagination-test-bucket";
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     // Create test objects with different prefixes
     const prefixes = [_][]const u8{ "folder1/", "folder2/", "folder3/" };
@@ -419,9 +442,7 @@ test "pagination and prefixes" {
 
             defer {
                 for (page) |item| {
-                    allocator.free(item.key);
-                    allocator.free(item.last_modified);
-                    allocator.free(item.etag);
+                    item.deinit(allocator);
                 }
                 allocator.free(page);
             }
@@ -451,9 +472,8 @@ test "pagination and prefixes" {
 
         defer {
             for (objects) |object| {
-                allocator.free(object.key);
-                allocator.free(object.last_modified);
-                allocator.free(object.etag);
+                _ = client.deleteObject(bucket_name, object.key, .{}) catch {};
+                object.deinit(allocator);
             }
             allocator.free(objects);
         }
@@ -475,12 +495,15 @@ test "put large object" {
         large_data[i] = @as(u8, @truncate(i));
     }
     const bucket_name = "large-data-test";
+    const file_name = "large-file.bin";
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     // Test large object operations
-    try client.putObject(bucket_name, "large-file.bin", large_data, .{});
+    try client.putObject(bucket_name, file_name, large_data, .{});
+    defer _ = client.deleteObject(bucket_name, file_name, .{}) catch {};
 
-    const retrieved = try client.getObject(bucket_name, "large-file.bin", .{});
+    const retrieved = try client.getObject(bucket_name, file_name, .{});
     defer allocator.free(retrieved);
 
     try std.testing.expectEqualSlices(u8, large_data, retrieved);
@@ -494,6 +517,7 @@ test "put objects with valid keys" {
 
     const bucket_name = "object-valid-name-bucket";
     try client.createBucket(bucket_name, .{});
+    defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
     // Test valid object keys
     const valid_keys = [_][]const u8{
@@ -505,6 +529,7 @@ test "put objects with valid keys" {
     for (valid_keys) |key| {
         const test_data = "Test data";
         try client.putObject(bucket_name, key, test_data, .{});
+        defer _ = client.deleteObject(bucket_name, key, .{}) catch {};
 
         const retrieved = try client.getObject(bucket_name, key, .{});
         defer allocator.free(retrieved);

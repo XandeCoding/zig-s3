@@ -20,6 +20,12 @@ pub const ObjectInfo = struct {
     last_modified: []const u8,
     /// ETag of the object (usually MD5 of content)
     etag: []const u8,
+
+    pub fn deinit(self: ObjectInfo, allocator: std.mem.Allocator) void {
+        allocator.free(self.key);
+        allocator.free(self.last_modified);
+        allocator.free(self.etag);
+    }
 };
 
 /// Options for listing objects

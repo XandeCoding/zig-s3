@@ -23,7 +23,7 @@ pub const BucketInfo = struct {
     /// Creation date of the bucket as ISO-8601 string
     creation_date: []const u8,
 
-    fn deinit(self: BucketInfo, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: BucketInfo, allocator: std.mem.Allocator) void {
         allocator.free(self.name);
         allocator.free(self.creation_date);
     }
