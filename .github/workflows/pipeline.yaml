@@ -34,13 +34,15 @@ jobs:
     name: Test
     runs-on: ubuntu-slim
     container: ubuntu:26.04
+
     services:
       rustfs:
         image: rustfs/rustfs@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
         env:
           RUSTFS_CONSOLE_ENABLE: false
-        ports:
-          - 9000:9000
+          RUSTFS_ACCESS_KEY: admin
+          RUSTFS_SECRET_KEY: admin123
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -49,7 +51,7 @@ jobs:
       - name: Tests Summary
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
         env:
-          S3_ENDPOINT: http://$[{{ job.test.services.rustfs.ports['9000'] }]
+          S3_ENDPOINT: rustfs:9000
         with:
           version: 0.17.1
       - run: zig build test --summary all
