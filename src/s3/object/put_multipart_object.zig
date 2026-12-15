@@ -19,25 +19,27 @@ pub fn putMultipartObject(
     data: []const u8,
     _: PutMultipartUploadOptions,
 ) ![]const u8 {
-    const uri_string = try std.fmt.allocPrint(self.allocator, "{s}/{s}/{s}?partNumber={d}&uploadId={s}", .{
-        self.config.endpoint,
-        bucket_name,
-        key,
-        part_number,
-        upload_id,
-    });
+    const uri_string = try std.fmt.allocPrint(
+        self.allocator,
+        "{s}/{s}/{s}?partNumber={d}&uploadId={s}",
+        .{
+            self.config.endpoint,
+            bucket_name,
+            key,
+            part_number,
+            upload_id,
+        },
+    );
     defer self.allocator.free(uri_string);
     const uri = try Uri.parse(uri_string);
 
-    const req = try self.requestWriter(.{
+    const req = try self.request(.{
         .method = .PUT,
         .uri = uri,
         .payload = data,
         .response_body_writer = null,
     });
-    defer {
-        if (req.headers.content_type != null) self.allocator.free(req.headers.content_type.?);
-    }
+    defer req.deinit(self.allocator);
 
     if (req.status == .bad_request) {
         return error.InvalidObjectKey;

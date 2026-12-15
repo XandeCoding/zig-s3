@@ -14,14 +14,14 @@ docker run -d \
   -p 9000:9000 \
   -p 9001:9001 \
   -e RUSTFS_ACCESS_KEY=admin \
-  -e RUSTFS_SECRET_KEY=admin \
+  -e RUSTFS_SECRET_KEY=admin123 \
   rustfs/rustfs:latest
 ```
 
 2. Test credentials:
 
 - Access Key: admin 
-- Secret Key: admin
+- Secret Key: admin123
 - Endpoint: http://localhost:9000
 
 3. System requirements:
@@ -48,57 +48,9 @@ docker run -d \
 - Content retrieval and validation
 - Object deletion and cleanup
 
-### 2. Error Handling Test
-
-**Purpose**: Validates proper error handling in various scenarios
-
-**Coverage**:
-
-- Non-existent bucket operations
-- Non-existent object retrieval
-- Invalid bucket name validation
-- Invalid object key validation
-- Connection error handling
-
-### 3. Pagination and Prefixes Test
-
-**Purpose**: Tests object listing functionality
-
-**Coverage**:
-
-- Multiple object creation (15 objects across 3 folders)
-- Pagination with different page sizes
-- Prefix-based filtering
-- Complete object listing
-- Proper cleanup of test objects
-
-### 4. File Upload and Download Test
-
-**Purpose**: Comprehensive testing of file operations
-
-**Coverage**:
-
-- Temporary test directory management
-- Local file creation and writing
-- File upload to S3
-- Content download and verification
-- Object metadata verification
-- Object listing with prefixes
-- Cleanup and deletion verification
-
 ## Running the Tests
 
 1. Start S3 Server:
-
-```bash
-docker run -d \
-  --name rustfs-server \
-  -p 9000:9000 \
-  -p 9001:9001 \
-  -e RUSTFS_ACCESS_KEY=admin \
-  -e RUSTFS_SECRET_KEY=admin \
-  rustfs/rustfs:latest
-```
 
 2. Run integration tests:
 
@@ -115,7 +67,8 @@ zig build test
 ## Test Design Notes
 
 1. **Resource Cleanup**:
-   - All tests use `defer` statements to ensure cleanup
+   - All tests use `defer` statements to ensure cleanup excluding delete operations,
+   that type of operation must be done in teardown_test.zig because it's too slow
    - Temporary files, buckets, and objects are removed after tests
    - failed tests should not leave artifacts
 

@@ -45,8 +45,8 @@ pub fn main(init: std.process.Init) !void {
     const allocator = init.gpa;
 
     // Initialize S3 client
-    std.log.info("Loading environment variables for S3 configuration", .{});
-    const config = try loadVars(init);
+    std.log.info("Loading S3 configuration", .{});
+    const config = try loadVars();
     std.log.info("Environment variables loaded successfully", .{});
 
     std.log.info("Initializing S3 client", .{});
@@ -56,7 +56,7 @@ pub fn main(init: std.process.Init) !void {
 
     // List buckets
     std.log.info("Listing S3 buckets", .{});
-    const buckets = client.listBuckets() catch |err| {
+    const buckets = client.listBuckets(.{}) catch |err| {
         std.log.err("Failed to list buckets: {}", .{err});
         return err;
     };

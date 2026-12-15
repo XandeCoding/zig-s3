@@ -20,6 +20,12 @@ pub const ObjectInfo = struct {
     last_modified: []const u8,
     /// ETag of the object (usually MD5 of content)
     etag: []const u8,
+
+    pub fn deinit(self: ObjectInfo, allocator: std.mem.Allocator) void {
+        allocator.free(self.key);
+        allocator.free(self.last_modified);
+        allocator.free(self.etag);
+    }
 };
 
 /// Options for listing objects
@@ -66,7 +72,7 @@ pub fn listObjects(
     try query.appendSlice(self.allocator, "list-type=2"); // Use ListObjectsV2
 
     if (options.prefix) |prefix| {
-        const prefix_value = try encoding.encodeURI(self.allocator, prefix);
+        const prefix_value = try encoding.encodeQueryComponent(self.allocator, prefix);
         defer self.allocator.free(prefix_value);
 
         try query.appendSlice(self.allocator, "&prefix=");
@@ -77,7 +83,10 @@ pub fn listObjects(
         if (max_keys > 1000) return S3Error.InvalidResponse;
 
         var buf: [4]u8 = undefined;
-        const max_keys_string = try encoding.encodeURI(self.allocator, try std.fmt.bufPrint(&buf, "{d}", .{max_keys}));
+        const max_keys_string = try encoding.encodeQueryComponent(
+            self.allocator,
+            try std.fmt.bufPrint(&buf, "{d}", .{max_keys}),
+        );
         defer self.allocator.free(max_keys_string);
 
         try query.appendSlice(self.allocator, "&max-keys=");
@@ -85,20 +94,29 @@ pub fn listObjects(
     }
 
     if (options.start_after) |start_after| {
-        const start_after_value = try encoding.encodeURI(self.allocator, start_after);
+        const start_after_value = try encoding.encodeQueryComponent(self.allocator, start_after);
         defer self.allocator.free(start_after_value);
 
         try query.appendSlice(self.allocator, "&start-after=");
         try query.appendSlice(self.allocator, start_after_value);
     }
 
-    const uri_str = try fmt.allocPrint(self.allocator, "{s}/{s}?{s}", .{ self.config.endpoint, bucket_name, query.items });
+    const uri_str = try fmt.allocPrint(
+        self.allocator,
+        "{s}/{s}?{s}",
+        .{ self.config.endpoint, bucket_name, query.items },
+    );
     defer self.allocator.free(uri_str);
 
     var alloc_writer = try Writer.Allocating.initCapacity(self.allocator, 4096);
     defer alloc_writer.deinit();
 
-    const response = try self.request(.GET, try Uri.parse(uri_str), &alloc_writer.writer, null);
+    const response = try self.request(.{
+        .method = .GET,
+        .uri = try Uri.parse(uri_str),
+        .response_body_writer = &alloc_writer.writer,
+    });
+    defer response.deinit(self.allocator);
 
     if (response.status == .not_found) {
         return S3Error.BucketNotFound;
@@ -149,7 +167,7 @@ test "list objects error cases" {
 
     var test_client = try S3Client.init(allocator, io, .{
         .access_key_id = "admin",
-        .secret_access_key = "admin",
+        .secret_access_key = "admin123",
         .region = "us-east-1",
         .endpoint = "http://localhost:9000",
     });

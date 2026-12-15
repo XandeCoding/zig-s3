@@ -29,12 +29,22 @@ pub const GetObjectOptions = struct {};
 ///   - ConnectionFailed: Network or connection issues
 ///   - OutOfMemory: Memory allocation failure
 pub fn getObject(self: *S3Client, bucket_name: []const u8, key: []const u8, _: GetObjectOptions) ![]const u8 {
-    const uri_str = try fmt.allocPrint(self.allocator, "{s}/{s}/{s}", .{ self.config.endpoint, bucket_name, key });
+    const uri_str = try fmt.allocPrint(
+        self.allocator,
+        "{s}/{s}/{s}",
+        .{ self.config.endpoint, bucket_name, key },
+    );
     defer self.allocator.free(uri_str);
 
+    // TODO: CHANGE THE BUFFER SIZE AFTER MULTIPART DOWNLOAD
     var alloc_writer = try Writer.Allocating.initCapacity(self.allocator, 1024 * 1024);
     defer alloc_writer.deinit();
-    const req = try self.request(.GET, try Uri.parse(uri_str), &alloc_writer.writer, null);
+    const req = try self.request(.{
+        .method = .GET,
+        .uri = try Uri.parse(uri_str),
+        .response_body_writer = &alloc_writer.writer,
+    });
+    defer req.deinit(self.allocator);
 
     if (req.status == .not_found) {
         return S3Error.ObjectNotFound;
@@ -52,7 +62,7 @@ test "get not existent object" {
 
     const config = client_impl.S3Config{
         .access_key_id = "admin",
-        .secret_access_key = "admin",
+        .secret_access_key = "admin123",
         .region = "us-east-1",
         .endpoint = "http://localhost:9000",
     };

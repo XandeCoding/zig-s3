@@ -41,7 +41,8 @@ pub fn deleteBucket(
     );
     defer self.allocator.free(uri_str);
 
-    const response = try self.request(.DELETE, try Uri.parse(uri_str), null, null);
+    const response = try self.request(.{ .method = .DELETE, .uri = try Uri.parse(uri_str) });
+    defer response.deinit(self.allocator);
 
     switch (response.status) {
         .no_content => {},
@@ -66,7 +67,7 @@ test "delete bucket operations error handling" {
 
     var test_client = try S3Client.init(allocator, io, client_impl.S3Config{
         .access_key_id = "admin",
-        .secret_access_key = "admin",
+        .secret_access_key = "admin123",
         .region = "us-east-1",
         .endpoint = "http://localhost:9000",
     });

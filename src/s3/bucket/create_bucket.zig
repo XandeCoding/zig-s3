@@ -46,7 +46,8 @@ pub fn createBucket(self: *S3Client, bucket_name: []const u8, _: CreateBucketOpt
     );
     defer self.allocator.free(uri_str);
 
-    const req = try self.request(.PUT, try Uri.parse(uri_str), null, null);
+    const req = try self.request(.{ .method = .PUT, .uri = try Uri.parse(uri_str) });
+    defer req.deinit(self.allocator);
 
     if (req.status != .ok and req.status != .created) {
         switch (req.status) {
@@ -79,7 +80,7 @@ test "create bucket with empty strings" {
 
     const config = client_impl.S3Config{
         .access_key_id = "admin",
-        .secret_access_key = "admin",
+        .secret_access_key = "admin123",
         .region = "us-east-1",
         .endpoint = "http://localhost:9000",
     };
@@ -100,7 +101,7 @@ test "create bucket operation error cases" {
 
     const config = client_impl.S3Config{
         .access_key_id = "admin",
-        .secret_access_key = "admin",
+        .secret_access_key = "admin123",
         .region = "us-east-1",
         .endpoint = "http://localhost:9000",
     };
@@ -129,7 +130,7 @@ test "create bucket name validation" {
 
     const config = client_impl.S3Config{
         .access_key_id = "admin",
-        .secret_access_key = "admin",
+        .secret_access_key = "admin123",
         .region = "us-east-1",
         .endpoint = "http://localhost:9000",
     };

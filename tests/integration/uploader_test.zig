@@ -1,21 +1,13 @@
 const std = @import("std");
 const s3 = @import("s3");
+const utils = @import("utils.zig");
 
 const testing = std.testing;
 const io = testing.io;
 const allocator = testing.allocator;
 
-fn createS3ClientConfig() !s3.S3ClientConfig {
-    return s3.S3ClientConfig{
-        .access_key_id = "admin",
-        .secret_access_key = "admin",
-        .region = "us-west-1",
-        .endpoint = "http://localhost:9000",
-    };
-}
-
 test "upload simple string" {
-    const config = try createS3ClientConfig();
+    const config = try utils.createS3ClientConfig();
     var client = try s3.S3Client.init(allocator, io, config);
     defer client.deinit();
 
@@ -23,12 +15,11 @@ test "upload simple string" {
     const file_content = "Hello from Zig!";
     const file_key = "hello.txt";
 
-    // Create bucket just to insure the upload will be successfull
     try client.createBucket(bucket_name, .{});
     defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
-    // Create uploader and upload string
     var uploader = client.uploader(.{});
+
     uploader.uploadString(bucket_name, file_key, file_content) catch |err| {
         std.debug.print("Failed to upload file: {any}\n", .{err});
         return err;
@@ -46,7 +37,7 @@ test "upload simple string" {
 }
 
 test "full client lifecycle" {
-    const config = try createS3ClientConfig();
+    const config = try utils.createS3ClientConfig();
     var client = try s3.S3Client.init(allocator, io, config);
     defer client.deinit();
 
@@ -59,8 +50,7 @@ test "full client lifecycle" {
     const buckets = try client.listBuckets(.{});
     defer {
         for (buckets) |bucket| {
-            allocator.free(bucket.name);
-            allocator.free(bucket.creation_date);
+            bucket.deinit(allocator);
         }
         allocator.free(buckets);
     }
@@ -165,7 +155,7 @@ test "full client lifecycle" {
 }
 
 test "ObjectUploader using multipart file upload" {
-    const config = try createS3ClientConfig();
+    const config = try utils.createS3ClientConfig();
     var client = try s3.S3Client.init(allocator, io, config);
     defer client.deinit();
 
@@ -194,7 +184,8 @@ test "ObjectUploader using multipart file upload" {
     const file_path = try directory.dir.realPathFileAlloc(io, filename, allocator);
     defer allocator.free(file_path);
 
-    try uploader.uploadFile("test-uploader", "multipart_file.txt", file_path);
+    try uploader.uploadFile(bucket_name, filename, file_path);
+    defer _ = client.deleteObject(bucket_name, filename, .{}) catch {};
 
     const retrieved_file = try client.getObject(bucket_name, filename, .{});
     defer allocator.free(retrieved_file);
@@ -215,7 +206,7 @@ test "ObjectUploader using multipart file upload" {
 }
 
 test "file upload and download" {
-    const config = try createS3ClientConfig();
+    const config = try utils.createS3ClientConfig();
     var client = try s3.S3Client.init(allocator, io, config);
     defer client.deinit();
 
@@ -224,27 +215,50 @@ test "file upload and download" {
     try client.createBucket(bucket_name, .{});
     defer _ = client.deleteBucket(bucket_name, .{}) catch {};
 
+    // Create temp file
+    var directory = std.testing.tmpDir(.{});
+    defer directory.cleanup();
+
+    // Create sample txt
+    const sample_txt_name = "sample.txt";
+    const txt_string: [1024]u8 = @splat('A');
+    const txt_file = try directory.dir.createFile(io, sample_txt_name, .{
+        .read = true,
+    });
+    try txt_file.writePositionalAll(io, &txt_string, 0);
+    defer txt_file.close(io);
+
+    // Create sample JSON
+    const sample_json_name = "config.json";
+    const json_text = "{\"test\":\"jsonfile\",\"expected\":\"true\"}";
+    const json_file = try directory.dir.createFile(io, sample_json_name, .{
+        .read = true,
+    });
+    try json_file.writePositionalAll(io, json_text, 0);
+    defer json_file.close(io);
+
     var uploader = client.uploader(.{});
+    var path_buffer: [100]u8 = undefined;
 
     // Test text file upload
     {
-        const s3_key = "text/sample.txt";
+        const path_length = try txt_file.realPath(io, &path_buffer);
         try uploader.uploadFile(
             bucket_name,
-            s3_key,
-            "tests/integration/assets/sample.txt",
+            sample_txt_name,
+            path_buffer[0..path_length],
         );
 
         // Verify uploaded content
-        const downloaded = try client.getObject(bucket_name, s3_key, .{});
+        const downloaded = try client.getObject(bucket_name, sample_txt_name, .{});
         defer allocator.free(downloaded);
 
         // Read original file for comparison
-        const dir = std.Io.Dir.cwd();
-        const original_file = try dir.openFile(io, "tests/integration/assets/sample.txt", .{});
+        //
+        const original_file = try directory.dir.openFile(io, sample_txt_name, .{});
         defer original_file.close(io);
 
-        var content_buffer: [124]u8 = undefined;
+        var content_buffer: [1024]u8 = undefined;
         _ = try original_file.readPositionalAll(io, &content_buffer, 0);
 
         try testing.expectEqualStrings(&content_buffer, downloaded);
@@ -252,28 +266,26 @@ test "file upload and download" {
 
     // Test JSON file upload
     {
-        const s3_key = "json/config.json";
+        const path_length = try json_file.realPath(io, &path_buffer);
         try uploader.uploadFile(
             bucket_name,
-            s3_key,
-            "tests/integration/assets/config.json",
+            sample_json_name,
+            path_buffer[0..path_length],
         );
 
         // Verify uploaded content
-        const downloaded = try client.getObject(bucket_name, s3_key, .{});
+        const downloaded = try client.getObject(bucket_name, sample_json_name, .{});
         defer allocator.free(downloaded);
 
         // Read original file for comparison
-        const dir = std.Io.Dir.cwd();
-        const original_file = try dir.openFile(io, "tests/integration/assets/config.json", .{});
-        defer original_file.close(io);
+        var content_buffer: [46]u8 = undefined;
+        const json_length = try json_file.readPositionalAll(io, &content_buffer, 0);
 
-        var content_buffer: [279]u8 = undefined;
-        _ = try original_file.readPositionalAll(io, &content_buffer, @as(usize, 0));
-
-        try testing.expectEqualStrings(&content_buffer, downloaded);
+        try testing.expectEqualStrings(content_buffer[0..json_length], downloaded);
 
         // Verify JSON parsing still works
+        // TODO: THIS TEST IT'S IN THE RIGT LOCATION?
+        // maybe transfer this function to a unit test in uploader_client
         const parsed = try std.json.parseFromSlice(
             std.json.Value,
             allocator,
@@ -282,8 +294,8 @@ test "file upload and download" {
         );
         defer parsed.deinit();
 
-        try testing.expect(parsed.value.object.get("name").?.string.len > 0);
-        try testing.expect(parsed.value.object.get("version").?.string.len > 0);
+        try testing.expectEqualStrings(parsed.value.object.get("test").?.string, "jsonfile");
+        try testing.expectEqualStrings(parsed.value.object.get("expected").?.string, "true");
     }
 
     // Test file metadata and listing
@@ -304,16 +316,16 @@ test "file upload and download" {
         var found_text = false;
         var found_json = false;
         for (objects) |object| {
-            if (std.mem.startsWith(u8, object.key, "text/")) found_text = true;
-            if (std.mem.startsWith(u8, object.key, "json/")) found_json = true;
+            if (std.mem.endsWith(u8, object.key, "txt")) found_text = true;
+            if (std.mem.endsWith(u8, object.key, "json")) found_json = true;
         }
         try testing.expect(found_text);
         try testing.expect(found_json);
     }
 
     // Cleanup: Delete the uploaded files
-    try client.deleteObject(bucket_name, "text/sample.txt", .{});
-    try client.deleteObject(bucket_name, "json/config.json", .{});
+    try client.deleteObject(bucket_name, sample_txt_name, .{});
+    try client.deleteObject(bucket_name, sample_json_name, .{});
 
     // Verify deletion
     const remaining = try client.listObjects(bucket_name, .{});

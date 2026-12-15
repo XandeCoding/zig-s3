@@ -1,6 +1,7 @@
 const std = @import("std");
 const Uri = std.Uri;
 const validators = @import("../common/validators.zig");
+const encoding = @import("../common/encoding.zig");
 const S3Error = @import("../common/errors.zig").S3Error;
 const client_impl = @import("../client/implementation.zig");
 const S3Client = client_impl.S3Client;
@@ -37,20 +38,22 @@ pub fn putObject(
     _: PutObjectOptions,
 ) !void {
     if (validators.objectNameIsValid(key) == false) return S3Error.InvalidObjectKey;
+    const encoded_key = try encoding.encodePath(self.allocator, key);
+    defer self.allocator.free(encoded_key);
 
     const uri_str = try std.fmt.allocPrint(
         self.allocator,
         "{s}/{s}/{s}",
-        .{ self.config.endpoint, bucket_name, key },
+        .{ self.config.endpoint, bucket_name, encoded_key },
     );
     defer self.allocator.free(uri_str);
 
-    const req = try self.request(
-        .PUT,
-        try Uri.parse(uri_str),
-        null,
-        data,
-    );
+    const req = try self.request(.{
+        .method = .PUT,
+        .uri = try Uri.parse(uri_str),
+        .payload = data,
+    });
+    defer req.deinit(self.allocator);
 
     if (req.status == .bad_request) {
         return S3Error.InvalidObjectKey;
@@ -66,7 +69,7 @@ test "put objects with invalid keys" {
 
     const config = client_impl.S3Config{
         .access_key_id = "admin",
-        .secret_access_key = "admin",
+        .secret_access_key = "admin123",
         .region = "us-east-1",
         .endpoint = "http://localhost:9000",
     };

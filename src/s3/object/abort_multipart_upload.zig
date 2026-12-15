@@ -21,12 +21,11 @@ pub fn abortMultipartUpload(
         .{ self.config.endpoint, bucket_name, key, upload_id },
     );
     defer self.allocator.free(uri);
-    const req = try self.request(
-        .DELETE,
-        try Uri.parse(uri),
-        null,
-        null,
-    );
+    const req = try self.request(.{
+        .method = .DELETE,
+        .uri = try Uri.parse(uri),
+    });
+    defer req.deinit(self.allocator);
 
     if (req.status != .ok) {
         return S3Error.InvalidResponse;
