@@ -1,4 +1,4 @@
-name: Release
+name: pipeline 
 on:
   - push
 permissions: {}
@@ -20,7 +20,7 @@ jobs:
           online-audits: false
   check:
     runs-on: ubuntu-slim
-    name: Format
+    name: format
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -31,7 +31,7 @@ jobs:
       - run: zig fmt --check .
 
   test:
-    name: Test
+    name: test
     runs-on: ubuntu-latest
     services:
       rustfs:
