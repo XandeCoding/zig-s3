@@ -1,7 +1,7 @@
 .{
     .name = .zig_s3,
     .version = "0.4.0",
-    .fingerprint = 0xf58a772c84221497,
+    .fingerprint = 0xf58a772ccaa3e071,
     .minimum_zig_version = "0.17.0",
     .dependencies = .{},
     .paths = .{
